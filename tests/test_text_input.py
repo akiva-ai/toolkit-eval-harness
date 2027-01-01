@@ -49,3 +49,14 @@ def test_byte_order_marks_are_accepted(tmp_path: Path) -> None:
     assert main([*run, "--out", str(out)]) == 0
     out.write_text(out.read_text(encoding="utf-8"), encoding="utf-8-sig")
     assert main(["compare", "--baseline", str(out), "--candidate", str(out)]) == 0
+
+
+def test_stdout_is_utf8_whatever_the_console_encoding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Redirected stdout on Windows is cp1252, which cannot hold this suite name."""
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
+    assert main(["--format", "table", *_write(tmp_path, "x", name="模型")]) == 0
+    sys.stdout.flush()
+    assert "Suite: 模型" in raw.getvalue().decode("utf-8")

@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is −5" was read as 5, so it passed when 5 was expected and failed when -5 was. With
   `extract`, a hyphen right after a letter or digit is no longer a sign: the last number in
   "5-10" is 10, not -10.
+- Results on stdout are UTF-8 on every platform. With output redirected on Windows, a suite name
+  or case id outside the legacy code page failed the command (exit 2) after scoring.
 
 ## [1.0.0] - 2026-09-26
 
