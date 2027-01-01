@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "5-10" is 10, not -10.
 - Results on stdout are UTF-8 on every platform. With output redirected on Windows, a suite name
   or case id outside the legacy code page failed the command (exit 2) after scoring.
+- GitHub Action: the `verdict` output and the job summary come from the step's own run. When a
+  second gate in a job stopped on a missing file, both could repeat the first gate's `pass`.
 
 ## [1.0.0] - 2026-09-26
 
