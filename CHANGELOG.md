@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `compare --method mean` ignored `--max-new-failures`, so a run with new failures passed.
+  The budget now applies with both methods, and is an input error (exit 2) when a report has
+  no per-case results to count.
+- `compare` no longer passes when it cannot decide. A baseline without a score (an empty or
+  wrong JSON file) passed with `no_baseline_score`, and `--max-score-regression-pct nan`
+  passed anything. Both are input errors (exit 2), as is a report that is not a JSON object
+  (it exited 3 with a traceback). A baseline that scored 0 still gives `no_baseline_score`.
+- `compare` passes a regression exactly equal to the budget. Float rounding failed some, such
+  as 0.50 to 0.49 with a budget of 2%.
+
 ## [1.0.0] - 2026-09-26
 
 First stable release: an eval regression gate with signed evidence. First release on PyPI

@@ -19,8 +19,13 @@ Method (``CompareBudget.method == "bootstrap"``, the default):
    support "the regression is within budget", not merely "the mean moved little". It also
    fails when ``max_new_failures`` is set and more cases flipped from pass to fail.
 
-With ``method="mean"``, or when either report has no per-case scores, only the aggregate
-``summary.score`` values are compared (the pre-1.0 behaviour).
+With ``method="mean"``, or when either report has no per-case scores, the aggregate
+``summary.score`` values are compared (the pre-1.0 behaviour) instead of steps 4 and 5;
+``max_new_failures`` still applies.
+
+A comparison that cannot be made raises ``ValueError`` (the CLI exits 2) instead of passing:
+a baseline without any score, a budget that is not a number, no common case ids, or
+``max_new_failures`` on reports without per-case results.
 """
 
 from __future__ import annotations
@@ -33,6 +38,10 @@ from .report import EvalReport
 from .stats import DEFAULT_CONFIDENCE, DEFAULT_ITERATIONS, DEFAULT_SEED, paired_bootstrap_ci
 
 METHODS = ("bootstrap", "mean")
+
+# A regression this close to the budget, in percentage points, is equal to it: float rounding
+# puts 0.50 -> 0.49 at 2.0000000000000018 percent.
+_PCT_TOLERANCE = 1e-9
 
 
 @dataclass(frozen=True)
@@ -74,8 +83,32 @@ def _scored_cases(report: EvalReport) -> dict[str, tuple[float, bool, list[str]]
     return out
 
 
+def _flips(
+    ids: list[str],
+    base: dict[str, tuple[float, bool, list[str]]],
+    cand: dict[str, tuple[float, bool, list[str]]],
+) -> tuple[list[str], list[str]]:
+    """``(new_failures, fixes)`` over *ids*; a case missing from the candidate failed."""
+    new_failures: list[str] = []
+    fixes: list[str] = []
+    for case_id in ids:
+        b_pass = base[case_id][1]
+        c_pass = case_id in cand and cand[case_id][1]
+        if b_pass and not c_pass:
+            new_failures.append(case_id)
+        elif c_pass and not b_pass:
+            fixes.append(case_id)
+    return new_failures, fixes
+
+
 def _mean_only(baseline: EvalReport, candidate: EvalReport, budget: CompareBudget) -> dict:
-    base = float(baseline.summary.get("score", 0.0))
+    # The same rule as for a case: a finite number, not a bool.
+    if _case_score(baseline.summary) is None:
+        raise ValueError(
+            "the baseline has no score to compare with; is it a report from "
+            "'toolkit-eval run' or 'toolkit-eval import'?"
+        )
+    base = float(baseline.summary["score"])
     cand = float(candidate.summary.get("score", 0.0))
 
     if base <= 0:
@@ -90,7 +123,7 @@ def _mean_only(baseline: EvalReport, candidate: EvalReport, budget: CompareBudge
         }
 
     regression_pct = ((base - cand) / base) * 100.0
-    passed = regression_pct <= budget.max_score_regression_pct
+    passed = regression_pct <= budget.max_score_regression_pct + _PCT_TOLERANCE
     return {
         "passed": passed,
         "reason": "ok" if passed else "score_regression",
@@ -120,6 +153,8 @@ def compare_reports(*, baseline: EvalReport, candidate: EvalReport, budget: Comp
     """
     if budget.method not in METHODS:
         raise ValueError(f"unknown compare method {budget.method!r}; expected one of {METHODS}")
+    if math.isnan(budget.max_score_regression_pct):
+        raise ValueError("max_score_regression_pct is not a number")
 
     suite_check, base_sha, cand_sha = _suite_check(baseline, candidate)
     if suite_check == "mismatch" and not budget.allow_suite_mismatch:
@@ -137,6 +172,15 @@ def compare_reports(*, baseline: EvalReport, candidate: EvalReport, budget: Comp
 
     base_cases = _scored_cases(baseline)
     cand_cases = _scored_cases(candidate)
+    if budget.allow_suite_mismatch:
+        ids = [i for i in base_cases if i in cand_cases]
+    else:
+        ids = list(base_cases)  # missing candidate cases count as failures (score 0)
+    new_failures, fixes = _flips(ids, base_cases, cand_cases)
+    too_many_flips = (
+        budget.max_new_failures is not None and len(new_failures) > budget.max_new_failures
+    )
+
     if budget.method == "mean" or not base_cases or not cand_cases:
         result = _mean_only(baseline, candidate, budget)
         result.update(
@@ -146,29 +190,36 @@ def compare_reports(*, baseline: EvalReport, candidate: EvalReport, budget: Comp
                 "candidate_suite_sha256": cand_sha,
             }
         )
+        if budget.max_new_failures is not None:
+            if not base_cases or not cand_cases:
+                raise ValueError(
+                    "max_new_failures needs per-case results, and a report has none"
+                )
+            result.update(
+                {
+                    "new_failures": new_failures,
+                    "fixes": fixes,
+                    "new_failure_count": len(new_failures),
+                    "fix_count": len(fixes),
+                    "max_new_failures": budget.max_new_failures,
+                }
+            )
+            if result["passed"] and too_many_flips:
+                result.update({"passed": False, "reason": "new_failures"})
         return result
+    if not ids:
+        raise ValueError("the reports have no case id in common; nothing to compare")
 
     only_in_baseline = sorted(set(base_cases) - set(cand_cases))
     only_in_candidate = sorted(set(cand_cases) - set(base_cases))
-    if budget.allow_suite_mismatch:
-        ids = [i for i in base_cases if i in cand_cases]
-    else:
-        ids = list(base_cases)  # missing candidate cases count as failures (score 0)
-
     base_scores: list[float] = []
     cand_scores: list[float] = []
-    new_failures: list[str] = []
-    fixes: list[str] = []
     per_tag: dict[str, dict[str, Any]] = {}
     for case_id in ids:
         b_score, b_pass, tags = base_cases[case_id]
         c_score, c_pass, c_tags = cand_cases.get(case_id, (0.0, False, tags))
         base_scores.append(b_score)
         cand_scores.append(c_score)
-        if b_pass and not c_pass:
-            new_failures.append(case_id)
-        elif c_pass and not b_pass:
-            fixes.append(case_id)
         for tag in dict.fromkeys(tags or c_tags):
             bucket = per_tag.setdefault(
                 tag,
@@ -245,9 +296,9 @@ def compare_reports(*, baseline: EvalReport, candidate: EvalReport, budget: Comp
     regression_pct = -ci.mean / base_mean * 100.0
     regression_upper = -ci.low / base_mean * 100.0
     reason = "ok"
-    if regression_upper > budget.max_score_regression_pct:
+    if regression_upper > budget.max_score_regression_pct + _PCT_TOLERANCE:
         reason = "score_regression"
-    elif budget.max_new_failures is not None and len(new_failures) > budget.max_new_failures:
+    elif too_many_flips:
         reason = "new_failures"
     result.update(
         {

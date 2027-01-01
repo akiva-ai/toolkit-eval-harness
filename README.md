@@ -300,7 +300,9 @@ report is acceptable against a baseline produced from the **same suite**.
    on a small suite. Use a larger suite, a looser budget or `--method mean` (the pre-1.0
    aggregate-mean check) if that is too strict for you.
 
-Reports with no per-case scores fall back to the aggregate mean. Output keys: `passed`,
+Reports with no per-case scores fall back to the aggregate mean; `--max-new-failures` then is an
+error, because there are no cases to count. A baseline without any score is an error too (exit 2),
+not a pass. Output keys: `passed`,
 `reason` (`ok`, `score_regression`, `new_failures`, `suite_mismatch`, `no_baseline_score`,
 `no_baseline_score_and_candidate_zero`), `method`, `suite_check`, `paired_cases`,
 `baseline_score`, `candidate_score`, `mean_delta`, `ci_low`, `ci_high`, `confidence`,

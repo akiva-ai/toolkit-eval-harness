@@ -21,9 +21,12 @@ class EvalReport:
     def from_dict(obj: dict[str, Any]) -> EvalReport:
         """Build a report from a legacy report dict or an ``eval.run``/``eval.import`` envelope.
 
-        Raises ``ValueError`` for an envelope of another kind (for example a compare report).
+        Raises ``ValueError`` for an envelope of another kind (for example a compare report)
+        or for JSON that is not an object.
         """
-        if isinstance(obj, dict) and obj.get("_type") == STATEMENT_TYPE:
+        if not isinstance(obj, dict):
+            raise ValueError("not_a_run_report:expected a JSON object")
+        if obj.get("_type") == STATEMENT_TYPE:
             pred = obj.get("predicate") or {}
             if pred.get("kind") not in (KIND_RUN, KIND_IMPORT):
                 raise ValueError(

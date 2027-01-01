@@ -332,3 +332,82 @@ def test_cli_max_new_failures_flag(tmp_path: Path) -> None:
             "--max-score-regression-pct", "100"]
     assert main(args) == 0
     assert main([*args, "--max-new-failures", "0"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# A gate that cannot decide must not pass
+# ---------------------------------------------------------------------------
+
+
+def _flip_reports() -> tuple[EvalReport, EvalReport]:
+    """One case breaks and one is fixed, so the mean does not move."""
+    return (
+        _scored({"a": (1.0, True), "b": (0.0, False)}),
+        _scored({"a": (0.0, False), "b": (1.0, True)}),
+    )
+
+
+def _scored(cases: dict[str, tuple[float, bool]]) -> EvalReport:
+    rows = [{"id": i, "score": s, "passed": p} for i, (s, p) in cases.items()]
+    return EvalReport({}, {"score": math.fsum(s for s, _ in cases.values()) / len(cases)}, rows)
+
+
+def test_mean_method_applies_the_new_failure_budget() -> None:
+    base, cand = _flip_reports()
+    strict = CompareBudget(method="mean", max_new_failures=0)
+    res = compare_reports(baseline=base, candidate=cand, budget=strict)
+    assert (res["passed"], res["reason"]) == (False, "new_failures")
+    assert res["new_failures"] == ["a"]
+    assert res["fixes"] == ["b"]
+    loose = CompareBudget(method="mean", max_new_failures=1)
+    assert compare_reports(baseline=base, candidate=cand, budget=loose)["passed"] is True
+
+
+def test_new_failure_budget_needs_per_case_results() -> None:
+    aggregate = EvalReport({}, {"score": 1.0}, [])
+    with pytest.raises(ValueError, match="needs per-case results"):
+        compare_reports(
+            baseline=aggregate, candidate=aggregate, budget=CompareBudget(max_new_failures=0)
+        )
+
+
+@pytest.mark.parametrize("method", ["bootstrap", "mean"])
+def test_nan_budget_is_an_error(method: str) -> None:
+    base, cand = _flip_reports()
+    budget = CompareBudget(max_score_regression_pct=math.nan, method=method)
+    with pytest.raises(ValueError, match="not a number"):
+        compare_reports(baseline=base, candidate=cand, budget=budget)
+
+
+@pytest.mark.parametrize("baseline", ["{}", "[]", '{"summary": {"score": null}}'])
+def test_baseline_without_a_score_is_an_input_error(
+    tmp_path: Path, baseline: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    # An empty or wrong baseline file used to pass with "no_baseline_score".
+    (tmp_path / "base.json").write_text(baseline, encoding="utf-8")
+    cand = {"summary": {"score": 0.1}, "cases": [{"id": "a", "score": 0.1}]}
+    (tmp_path / "cand.json").write_text(json.dumps(cand), encoding="utf-8")
+    code = main(
+        ["compare", "--baseline", str(tmp_path / "base.json"),
+         "--candidate", str(tmp_path / "cand.json")]
+    )
+    assert code == 2
+    assert "Unexpected error" not in caplog.text
+
+
+def test_suites_without_a_common_case_say_so() -> None:
+    one, other = _scored({"a": (1.0, True)}), _scored({"b": (1.0, True)})
+    with pytest.raises(ValueError, match="no case id in common"):
+        compare_reports(
+            baseline=one, candidate=other, budget=CompareBudget(allow_suite_mismatch=True)
+        )
+
+
+@pytest.mark.parametrize("method", ["bootstrap", "mean"])
+def test_regression_equal_to_the_budget_passes(method: str) -> None:
+    # 0.50 -> 0.49 is exactly 2%, which floats compute as 2.0000000000000018.
+    base = _scored({str(i): (0.50, False) for i in range(5)})
+    cand = _scored({str(i): (0.49, False) for i in range(5)})
+    at, below = CompareBudget(2.0, method=method), CompareBudget(1.99, method=method)
+    assert compare_reports(baseline=base, candidate=cand, budget=at)["passed"] is True
+    assert compare_reports(baseline=base, candidate=cand, budget=below)["passed"] is False
