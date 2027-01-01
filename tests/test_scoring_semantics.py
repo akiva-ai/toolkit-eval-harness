@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from toolkit_eval_harness.cli import main
 from toolkit_eval_harness.plugins import _reset_registry, register_scorer
 from toolkit_eval_harness.report import EvalReport
 from toolkit_eval_harness.runner import run_suite
@@ -258,3 +259,50 @@ class TestSuiteParsing:
         suite_dir = _suite(tmp_path, {}, [{"expected": "a"}])
         with pytest.raises(ValueError, match="line 1"):
             read_suite_dir(suite_dir)
+
+
+# ---------------------------------------------------------------------------
+# A setting that is not understood must not drop a check
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "scoring",
+    [
+        {"json_schema": {"type": "object", "required": ["answer"]}},  # JSON Schema keywords
+        {"json_schema": {"required_key": ["answer"]}},
+        {"json_schema": {"required_keys": "answer"}},
+        {"json_schema": {"allow_extra_keys": "false"}},
+        {"json_schema": ["answer"]},
+        {"json_schema": None},
+        {"scorers": ["exact"], "json_shema": {"required_keys": ["answer"]}},
+        ["exact"],
+    ],
+)
+def test_unusable_scoring_setting_is_an_input_error(tmp_path: Path, scoring: Any) -> None:
+    # Each was ignored: with the first one, {"wrong": 1} passed the suite.
+    suite = _suite(tmp_path, scoring, [{"id": "c1"}])
+    preds = tmp_path / "p.jsonl"
+    preds.write_text('{"id": "c1", "prediction": {"wrong": 1}}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid_scoring"):
+        read_suite_dir(suite)
+    assert main(["run", "--suite", str(suite), "--predictions", str(preds)]) == 2
+
+
+@pytest.mark.parametrize("tags", ["geo", {"topic": "geo"}, 3])
+def test_tags_must_be_a_list(tmp_path: Path, tags: Any) -> None:
+    with pytest.raises(ValueError, match="line 1: 'tags' must be a list"):
+        read_suite_dir(_suite(tmp_path, {}, [{"id": "c1", "tags": tags}]))
+
+
+def test_null_tags_are_no_tags(tmp_path: Path) -> None:
+    suite = read_suite_dir(_suite(tmp_path, {}, [{"id": "c1", "tags": None}]))
+    assert suite.cases[0].tags == []
+
+
+def test_malformed_case_line_is_named(tmp_path: Path) -> None:
+    suite = _suite(tmp_path, {}, [{"id": "c1"}])
+    with (suite / "cases.jsonl").open("a", encoding="utf-8") as fh:
+        fh.write('\n{"id": "c2"')
+    with pytest.raises(ValueError, match=r"cases\.jsonl line \d: "):
+        read_suite_dir(suite)

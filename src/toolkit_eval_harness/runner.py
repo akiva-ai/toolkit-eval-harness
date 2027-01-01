@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .io import jsonl_lines
 from .metrics import SuiteMetrics
 from .plugins import ScorerFunc, get_scorer
 from .report import EvalReport
@@ -47,9 +48,7 @@ def _read_predictions(path: Path) -> tuple[dict[str, Any], set[str]]:
     """
     preds: dict[str, Any] = {}
     seen: set[str] = set()
-    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-        if not line.strip():
-            continue
+    for lineno, line in jsonl_lines(path.read_text(encoding="utf-8")):
         try:
             obj = json.loads(line)
         except json.JSONDecodeError as exc:

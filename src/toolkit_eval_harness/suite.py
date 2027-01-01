@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .io import jsonl_lines
+from .scoring import validate_scoring
+
 
 @dataclass(frozen=True)
 class EvalCase:
@@ -62,36 +65,41 @@ class EvalSuite:
 def parse_suite(*, suite_json: str, cases_jsonl: str) -> EvalSuite:
     """Build an :class:`EvalSuite` from the text of ``suite.json`` and ``cases.jsonl``.
 
-    Raises ``ValueError`` for malformed input: a non-object ``suite.json``, a case line
-    that is not a JSON object or has no ``id``, or two cases with the same id.
+    Raises ``ValueError`` for malformed input: a non-object ``suite.json``, an unknown
+    ``scoring`` setting, a case line that is not a JSON object or has no ``id``, ``tags`` that
+    are not a list, or two cases with the same id.
     """
-    meta = json.loads(suite_json)
+    meta = json.loads(suite_json.removeprefix("\ufeff"))
     if not isinstance(meta, dict):
         raise ValueError("invalid_suite:suite.json must contain a JSON object")
     schema_version = int(meta.get("schema_version", 1))
     name = str(meta.get("name", "unnamed"))
     description = str(meta.get("description", ""))
     created_at = str(meta.get("created_at", ""))
-    scoring = dict(meta.get("scoring") or {})
+    scoring = validate_scoring(meta.get("scoring"))
 
     cases: list[EvalCase] = []
     seen: set[str] = set()
-    for lineno, line in enumerate(cases_jsonl.splitlines(), start=1):
-        if not line.strip():
-            continue
-        obj = json.loads(line)
+    for lineno, line in jsonl_lines(cases_jsonl):
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid_case:cases.jsonl line {lineno}: {exc.msg}") from exc
         if not isinstance(obj, dict) or obj.get("id") is None:
             raise ValueError(f"invalid_case:cases.jsonl line {lineno} needs an object with 'id'")
         case_id = str(obj["id"])
         if case_id in seen:
             raise ValueError(f"duplicate_case_id:{case_id} (cases.jsonl line {lineno})")
         seen.add(case_id)
+        tags = obj.get("tags")
+        if tags is not None and not isinstance(tags, list):
+            raise ValueError(f"invalid_case:cases.jsonl line {lineno}: 'tags' must be a list")
         cases.append(
             EvalCase(
                 id=case_id,
                 input=obj.get("input"),
                 expected=obj.get("expected"),
-                tags=[str(x) for x in obj.get("tags", [])],
+                tags=[str(x) for x in tags or []],
             )
         )
     return EvalSuite(

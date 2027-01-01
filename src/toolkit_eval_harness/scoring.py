@@ -15,7 +15,46 @@ class JSONSchema:
     allow_extra_keys: bool = True
 
 
+SCORING_KEYS = ("json_schema", "scorers")
+JSON_SCHEMA_KEYS = ("required_keys", "optional_keys", "allow_extra_keys")
+
+
+def _check_keys(where: str, obj: Any, allowed: tuple[str, ...], hint: str = "") -> None:
+    if not isinstance(obj, dict):
+        raise ValueError(f"invalid_scoring:{where} must be an object")
+    unknown = sorted(set(obj) - set(allowed))
+    if unknown:
+        raise ValueError(
+            f"invalid_scoring:{where} does not accept {unknown}; allowed: {list(allowed)}{hint}"
+        )
+
+
+def validate_scoring(scoring: Any) -> dict[str, Any]:
+    """Check a suite's ``scoring`` object and return it as a dict.
+
+    An unknown key or a wrong type raises ``ValueError``. Ignoring it would drop a check the
+    author asked for, and every case could pass.
+    """
+    if scoring is None:
+        return {}
+    _check_keys("scoring", scoring, SCORING_KEYS)
+    if "json_schema" in scoring:  # also null, which would check nothing
+        parse_json_schema(scoring["json_schema"])
+    return dict(scoring)
+
+
 def parse_json_schema(obj: dict[str, Any]) -> JSONSchema:
+    _check_keys(
+        "scoring.json_schema",
+        obj,
+        JSON_SCHEMA_KEYS,
+        " (for a JSON Schema document use the json_schema scorer in scoring.scorers)",
+    )
+    for key in ("required_keys", "optional_keys"):
+        if not isinstance(obj.get(key, []), list):
+            raise ValueError(f"invalid_scoring:scoring.json_schema.{key} must be a list")
+    if not isinstance(obj.get("allow_extra_keys", True), bool):
+        raise ValueError("invalid_scoring:scoring.json_schema.allow_extra_keys must be a boolean")
     schema = JSONSchema(
         required_keys=[str(x) for x in obj.get("required_keys", [])],
         optional_keys=[str(x) for x in obj.get("optional_keys", [])],

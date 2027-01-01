@@ -97,6 +97,13 @@ def test_cosine_similarity_worked_example() -> None:
         (7, "full", 7.0),
         (True, "full", None),
         ("nan", "full", None),
+        ("\u22125", "full", -5.0),
+        ("so the answer is \u22125.", "last", -5.0),
+        ("20 \u2212 5 = 15", "last", 15.0),
+        ("between 5-10", "last", 10.0),
+        ("GPT-4", "first", 4.0),
+        ("x = -7", "last", -7.0),
+        ("(-3)", "last", -3.0),
     ],
 )
 def test_parse_number(value: Any, extract: str, expected: float | None) -> None:
@@ -207,6 +214,13 @@ def test_json_schema_rejects_invalid_schema(tmp_path: Path) -> None:
     pytest.importorskip("jsonschema")
     with pytest.raises(ValueError, match="json_schema schema"):
         _run(tmp_path, [{"name": "json_schema", "schema": {"type": "banana"}}], [(None, "{}")])
+
+
+def test_regex_without_any_pattern_fails_the_case(tmp_path: Path) -> None:
+    # The empty pattern matches every prediction.
+    report = _run(tmp_path, ["regex"], [(None, "anything"), ("", "anything")])
+    assert _passed(report) == [False, False]
+    assert "no 'pattern' option" in report.cases[0]["scores"]["regex"]["message"]
 
 
 def test_all_scorers_must_pass(tmp_path: Path) -> None:

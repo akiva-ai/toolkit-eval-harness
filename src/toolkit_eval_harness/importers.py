@@ -118,7 +118,7 @@ def import_promptfoo(path: Path, *, provider: str | None = None) -> EvalReport:
     filter is given), ``@p<promptIdx>`` and ``@<provider>`` are appended so each row stays
     distinct. Tags: ``provider:<id>`` plus ``key:value`` for scalar test metadata.
     """
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict):
         raise ValueError("invalid_promptfoo_results:expected a JSON object")
     block = data.get("results")
@@ -270,7 +270,7 @@ def _read_zip_member(zf: zipfile.ZipFile, fh: Any, name: str) -> bytes:
 
 def _load_inspect(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     if path.suffix.lower() == ".json":
-        log = json.loads(path.read_text(encoding="utf-8"))
+        log = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(log, dict):
             raise ValueError("invalid_eval_log:expected a JSON object")
         return log, [s for s in log.get("samples") or [] if isinstance(s, dict)]
@@ -387,7 +387,7 @@ def import_deepeval(path: Path, *, metric: str | None = None) -> EvalReport:
     ``name``. ``passed`` is DeepEval's ``success`` (or the selected metric's ``success``); a
     metric with an ``error`` or no score fails the case. Tags are the test case's ``tags``.
     """
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict) or not isinstance(data.get("testCases"), list):
         raise ValueError("invalid_deepeval_run:expected an object with a testCases array")
     raw_cases = [c for c in data["testCases"] if isinstance(c, dict)]

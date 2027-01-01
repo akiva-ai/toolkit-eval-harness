@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `compare --method mean` ignored `--max-new-failures`, so a run with new failures passed.
+  The budget now applies with both methods, and is an input error (exit 2) when a report has
+  no per-case results to count, or the reports share no case id.
+- `compare` no longer passes when it cannot decide. A baseline without a score (an empty or
+  wrong JSON file) passed with `no_baseline_score`, and `--max-score-regression-pct nan`
+  passed anything. Both are input errors (exit 2), as is a report that is not a JSON object
+  (it exited 3 with a traceback). A baseline that scored 0 still gives `no_baseline_score`.
+- `compare` passes a regression exactly equal to the budget. Float rounding failed some, such
+  as 0.50 to 0.49 with a budget of 2%.
+- A suite's `scoring` is checked when it loads. An unknown or misspelled setting was ignored, so
+  a check could disappear: `"json_schema": {"type": "object", "required": ["answer"]}` (JSON
+  Schema keywords instead of `required_keys`) passed any JSON object. `"json_schema": null`
+  did the same. These suites now exit 2, as do `tags` that are not a list (a string became one tag per letter). A malformed line in
+  `cases.jsonl` is reported with its line number.
+- The `regex` scorer fails a case that has neither a `pattern` option nor an `expected` pattern.
+  It matched the empty pattern, so every such case passed.
+- Predictions and cases are split at newlines only. A model output holding U+2028 or U+0085
+  stopped `run` with "Unterminated string". A UTF-8 byte order mark, which Windows tools write,
+  is accepted in every input file.
+- The `numeric` scorer reads the typographic minus (U+2212) that models often write. "The answer
+  is −5" was read as 5, so it passed when 5 was expected and failed when -5 was. With
+  `extract`, a hyphen right after a letter or digit is no longer a sign: the last number in
+  "5-10" is 10, not -10.
+- Results on stdout are UTF-8 on every platform. With output redirected on Windows, a suite name
+  or case id outside the legacy code page failed the command (exit 2) after scoring.
+- GitHub Action: the `verdict` output and the job summary come from the step's own run. When a
+  second gate in a job stopped on a missing file, both could repeat the first gate's `pass`.
+
 ## [1.0.0] - 2026-09-26
 
 First stable release: an eval regression gate with signed evidence. First release on PyPI

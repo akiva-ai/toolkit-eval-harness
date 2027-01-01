@@ -185,6 +185,9 @@ def _build_regex(options: dict[str, Any]) -> BoundScorer:
             raise ValueError(f"invalid_scorer_option:regex pattern: {exc}") from exc
 
     def score(expected: Any, predicted: Any, _input: Any) -> tuple[float, dict[str, Any]]:
+        if compiled is None and not _text(expected):
+            # An empty pattern matches everything, so the case would pass unchecked.
+            raise ValueError("regex scorer: no 'pattern' option and the case has no 'expected'")
         pattern = compiled or re.compile(_text(expected), flags)
         matcher = pattern.fullmatch if mode == "fullmatch" else pattern.search
         found = matcher(_text(predicted)) is not None
@@ -197,7 +200,8 @@ def _build_regex(options: dict[str, Any]) -> BoundScorer:
 # numeric
 # ---------------------------------------------------------------------------
 
-_NUMBER = re.compile(r"[-+]?(?:\d[\d,_]*)?\.?\d+(?:[eE][-+]?\d+)?")
+# A "-" right after a letter or digit is a hyphen ("5-10", "GPT-4"), not a sign.
+_NUMBER = re.compile(r"(?:(?<!\w)[-+])?(?:\d[\d,_]*)?\.?\d+(?:[eE][-+]?\d+)?")
 
 
 def parse_number(value: Any, extract: str = "full") -> float | None:
@@ -205,14 +209,14 @@ def parse_number(value: Any, extract: str = "full") -> float | None:
 
     ``full``: the whole (stripped) string must be a number; thousands separators ``,`` and
     ``_`` are allowed. ``first`` / ``last``: the first / last number found in the text (for
-    answers such as "... so the answer is 42").
+    answers such as "... so the answer is 42"). The typographic minus U+2212 is a minus.
     """
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
         f = float(value)
         return f if math.isfinite(f) else None
-    text = _text(value).strip()
+    text = _text(value).strip().replace("\u2212", "-")
     if extract == "full":
         candidates = [text] if _NUMBER.fullmatch(text) else []
     else:

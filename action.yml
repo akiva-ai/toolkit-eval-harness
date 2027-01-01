@@ -73,7 +73,7 @@ inputs:
 
 outputs:
   verdict:
-    description: pass, fail or error (from the report envelope).
+    description: pass, fail or error.
     value: ${{ steps.compare.outputs.verdict }}
   exit-code:
     description: toolkit-eval compare exit code (0 pass, 1 regression, 2 input error, 4 suite mismatch).
@@ -122,6 +122,7 @@ runs:
               --iterations "$ITERATIONS" --seed "$SEED" --method "$METHOD" --out "$OUT")
         if [ -n "$MAX_NEW" ]; then args+=(--max-new-failures "$MAX_NEW"); fi
         if [ "$ALLOW_MISMATCH" = "true" ]; then args+=(--allow-suite-mismatch); fi
+        rm -f "$summary"  # an earlier step of this job may have left one
         set +e
         toolkit-eval --format markdown --output "$summary" "${args[@]}"
         code=$?
@@ -132,10 +133,13 @@ runs:
           printf '### :x: Eval gate error\n\n`toolkit-eval compare` exited %s; see the step log.\n' \
             "$code" | tee "$summary" >> "$GITHUB_STEP_SUMMARY"
         fi
-        verdict=error
-        if [ -f "$OUT" ]; then
-          verdict=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["predicate"]["verdict"])' "$OUT")
-        fi
+        # From the exit code, not the report: after an input error the file at $OUT may be one
+        # that an earlier step wrote.
+        case "$code" in
+          0) verdict=pass ;;
+          1) verdict=fail ;;
+          *) verdict=error ;;
+        esac
         {
           echo "exit-code=$code"
           echo "verdict=$verdict"
