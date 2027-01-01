@@ -189,7 +189,7 @@ the name) names the result, so the same scorer can run twice with different opti
 | `normalized_exact` | SQuAD-normalized strings are equal (lower-case, no punctuation or articles, single spaces); `expected` may be a list of accepted answers | none |
 | `token_f1` | SQuAD token F1 >= `threshold` | `threshold` (1.0) |
 | `fuzzy` | Levenshtein similarity `1 - distance / max(len)` >= `threshold` | `threshold` (0.9), `normalize`: `basic` (lower-case, squash spaces), `squad` or `none` |
-| `regex` | `pattern` (or the case's `expected`) matches | `pattern`, `mode`: `search` or `fullmatch`, `ignore_case` |
+| `regex` | `pattern` (or the case's `expected`) matches; a case with neither fails | `pattern`, `mode`: `search` or `fullmatch`, `ignore_case` |
 | `numeric` | `math.isclose(prediction, expected, rel_tol, abs_tol)` | `abs_tol` (0), `rel_tol` (1e-9), `extract`: `full`, `first` or `last` number in the text |
 | `json_schema` | prediction (object, or string holding JSON) validates against `schema` | `schema`; needs `pip install "toolkit-eval-harness[jsonschema]"` |
 | `embedding` | cosine similarity of LiteLLM embeddings >= `threshold` | `model`, `threshold` (0.8) |
@@ -225,7 +225,8 @@ the name) names the result, so the same scorer can run twice with different opti
 - **Missing predictions fail.** A case whose id is absent from the predictions file, or whose
   line has no `prediction` field, scores 0.0 and is flagged `missing_prediction`. This holds
   even when `expected` is null. An explicit `"prediction": null` is scored normally.
-- **Input errors stop the run** (exit 2): an unknown scorer name, a prediction line without an
+- **Input errors stop the run** (exit 2): an unknown scorer name, an unknown key in `scoring` or
+  `scoring.json_schema`, a prediction line without an
   `id`, a duplicate prediction id, or a duplicate case id. Prediction ids that match no case
   are counted in `summary.unknown_predictions` and otherwise ignored.
 - **Plugin scorers.** A plugin that raises, or returns a score outside [0, 1], fails that case

@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (it exited 3 with a traceback). A baseline that scored 0 still gives `no_baseline_score`.
 - `compare` passes a regression exactly equal to the budget. Float rounding failed some, such
   as 0.50 to 0.49 with a budget of 2%.
+- A suite's `scoring` is checked when it loads. An unknown or misspelled setting was ignored, so
+  a check could disappear: `"json_schema": {"type": "object", "required": ["answer"]}` (JSON
+  Schema keywords instead of `required_keys`) passed any JSON object. These suites now exit 2,
+  as do `tags` that are not a list (a string became one tag per letter). A malformed line in
+  `cases.jsonl` is reported with its line number.
+- The `regex` scorer fails a case that has neither a `pattern` option nor an `expected` pattern.
+  It matched the empty pattern, so every such case passed.
 
 ## [1.0.0] - 2026-09-26
 

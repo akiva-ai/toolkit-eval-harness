@@ -185,6 +185,9 @@ def _build_regex(options: dict[str, Any]) -> BoundScorer:
             raise ValueError(f"invalid_scorer_option:regex pattern: {exc}") from exc
 
     def score(expected: Any, predicted: Any, _input: Any) -> tuple[float, dict[str, Any]]:
+        if compiled is None and not _text(expected):
+            # An empty pattern matches everything, so the case would pass unchecked.
+            raise ValueError("regex scorer: no 'pattern' option and the case has no 'expected'")
         pattern = compiled or re.compile(_text(expected), flags)
         matcher = pattern.fullmatch if mode == "fullmatch" else pattern.search
         found = matcher(_text(predicted)) is not None
