@@ -43,6 +43,8 @@ METHODS = ("bootstrap", "mean")
 # puts 0.50 -> 0.49 at 2.0000000000000018 percent.
 _PCT_TOLERANCE = 1e-9
 
+_NO_COMMON_ID = "the reports have no case id in common; nothing to compare"
+
 
 @dataclass(frozen=True)
 class CompareBudget:
@@ -195,6 +197,8 @@ def compare_reports(*, baseline: EvalReport, candidate: EvalReport, budget: Comp
                 raise ValueError(
                     "max_new_failures needs per-case results, and a report has none"
                 )
+            if not ids:
+                raise ValueError(_NO_COMMON_ID)
             result.update(
                 {
                     "new_failures": new_failures,
@@ -208,7 +212,7 @@ def compare_reports(*, baseline: EvalReport, candidate: EvalReport, budget: Comp
                 result.update({"passed": False, "reason": "new_failures"})
         return result
     if not ids:
-        raise ValueError("the reports have no case id in common; nothing to compare")
+        raise ValueError(_NO_COMMON_ID)
 
     only_in_baseline = sorted(set(base_cases) - set(cand_cases))
     only_in_candidate = sorted(set(cand_cases) - set(base_cases))

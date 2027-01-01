@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `compare --method mean` ignored `--max-new-failures`, so a run with new failures passed.
   The budget now applies with both methods, and is an input error (exit 2) when a report has
-  no per-case results to count.
+  no per-case results to count, or the reports share no case id.
 - `compare` no longer passes when it cannot decide. A baseline without a score (an empty or
   wrong JSON file) passed with `no_baseline_score`, and `--max-score-regression-pct nan`
   passed anything. Both are input errors (exit 2), as is a report that is not a JSON object
@@ -20,8 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as 0.50 to 0.49 with a budget of 2%.
 - A suite's `scoring` is checked when it loads. An unknown or misspelled setting was ignored, so
   a check could disappear: `"json_schema": {"type": "object", "required": ["answer"]}` (JSON
-  Schema keywords instead of `required_keys`) passed any JSON object. These suites now exit 2,
-  as do `tags` that are not a list (a string became one tag per letter). A malformed line in
+  Schema keywords instead of `required_keys`) passed any JSON object. `"json_schema": null`
+  did the same. These suites now exit 2, as do `tags` that are not a list (a string became one tag per letter). A malformed line in
   `cases.jsonl` is reported with its line number.
 - The `regex` scorer fails a case that has neither a `pattern` option nor an `expected` pattern.
   It matched the empty pattern, so every such case passed.

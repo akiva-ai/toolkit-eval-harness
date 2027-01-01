@@ -403,6 +403,16 @@ def test_suites_without_a_common_case_say_so() -> None:
         )
 
 
+def test_new_failure_budget_needs_a_common_case() -> None:
+    one, other = _scored({"a": (1.0, True)}), _scored({"b": (1.0, True)})
+    flips = CompareBudget(method="mean", allow_suite_mismatch=True, max_new_failures=0)
+    with pytest.raises(ValueError, match="no case id in common"):
+        compare_reports(baseline=one, candidate=other, budget=flips)
+    # Asking for the means alone still compares two different suites.
+    means = CompareBudget(method="mean", allow_suite_mismatch=True)
+    assert compare_reports(baseline=one, candidate=other, budget=means)["passed"] is True
+
+
 @pytest.mark.parametrize("method", ["bootstrap", "mean"])
 def test_regression_equal_to_the_budget_passes(method: str) -> None:
     # 0.50 -> 0.49 is exactly 2%, which floats compute as 2.0000000000000018.

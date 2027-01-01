@@ -38,7 +38,7 @@ def validate_scoring(scoring: Any) -> dict[str, Any]:
     if scoring is None:
         return {}
     _check_keys("scoring", scoring, SCORING_KEYS)
-    if scoring.get("json_schema") is not None:
+    if "json_schema" in scoring:  # also null, which would check nothing
         parse_json_schema(scoring["json_schema"])
     return dict(scoring)
 

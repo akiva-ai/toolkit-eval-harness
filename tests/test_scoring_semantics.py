@@ -274,6 +274,7 @@ class TestSuiteParsing:
         {"json_schema": {"required_keys": "answer"}},
         {"json_schema": {"allow_extra_keys": "false"}},
         {"json_schema": ["answer"]},
+        {"json_schema": None},
         {"scorers": ["exact"], "json_shema": {"required_keys": ["answer"]}},
         ["exact"],
     ],
