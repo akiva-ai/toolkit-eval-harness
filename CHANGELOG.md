@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Predictions and cases are split at newlines only. A model output holding U+2028 or U+0085
   stopped `run` with "Unterminated string". A UTF-8 byte order mark, which Windows tools write,
   is accepted in every input file.
+- The `numeric` scorer reads the typographic minus (U+2212) that models often write. "The answer
+  is −5" was read as 5, so it passed when 5 was expected and failed when -5 was. With
+  `extract`, a hyphen right after a letter or digit is no longer a sign: the last number in
+  "5-10" is 10, not -10.
 
 ## [1.0.0] - 2026-09-26
 

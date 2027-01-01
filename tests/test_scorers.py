@@ -97,6 +97,13 @@ def test_cosine_similarity_worked_example() -> None:
         (7, "full", 7.0),
         (True, "full", None),
         ("nan", "full", None),
+        ("\u22125", "full", -5.0),
+        ("so the answer is \u22125.", "last", -5.0),
+        ("20 \u2212 5 = 15", "last", 15.0),
+        ("between 5-10", "last", 10.0),
+        ("GPT-4", "first", 4.0),
+        ("x = -7", "last", -7.0),
+        ("(-3)", "last", -3.0),
     ],
 )
 def test_parse_number(value: Any, extract: str, expected: float | None) -> None:
