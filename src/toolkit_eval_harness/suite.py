@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .io import jsonl_lines
 from .scoring import validate_scoring
 
 
@@ -68,7 +69,7 @@ def parse_suite(*, suite_json: str, cases_jsonl: str) -> EvalSuite:
     ``scoring`` setting, a case line that is not a JSON object or has no ``id``, ``tags`` that
     are not a list, or two cases with the same id.
     """
-    meta = json.loads(suite_json)
+    meta = json.loads(suite_json.removeprefix("\ufeff"))
     if not isinstance(meta, dict):
         raise ValueError("invalid_suite:suite.json must contain a JSON object")
     schema_version = int(meta.get("schema_version", 1))
@@ -79,9 +80,7 @@ def parse_suite(*, suite_json: str, cases_jsonl: str) -> EvalSuite:
 
     cases: list[EvalCase] = []
     seen: set[str] = set()
-    for lineno, line in enumerate(cases_jsonl.splitlines(), start=1):
-        if not line.strip():
-            continue
+    for lineno, line in jsonl_lines(cases_jsonl):
         try:
             obj = json.loads(line)
         except json.JSONDecodeError as exc:

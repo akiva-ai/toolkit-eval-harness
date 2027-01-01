@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 from collections.abc import Iterable
@@ -108,7 +109,7 @@ def read_json(path: Path) -> Any:
     logger.debug(f"Reading JSON from: {validated_path}")
 
     try:
-        content = validated_path.read_text(encoding="utf-8")
+        content = validated_path.read_text(encoding="utf-8-sig")
         return json.loads(content)
     except json.JSONDecodeError as e:
         logger.error(f"Invalid JSON in {validated_path}: {e}")
@@ -148,6 +149,16 @@ def write_json(path: Path, obj: Any) -> None:
         raise
 
 
+def jsonl_lines(text: str) -> list[tuple[int, str]]:
+    """The non-blank lines of JSONL *text* with their line numbers.
+
+    Only newlines (LF, CRLF or CR) end a line. ``str.splitlines`` would also split at U+2028,
+    U+0085 and others, which are legal inside a JSON string. A byte order mark is dropped.
+    """
+    stream = io.StringIO(text.removeprefix("\ufeff"), newline=None)
+    return [(n, line) for n, line in enumerate(stream, start=1) if line.strip()]
+
+
 def read_jsonl(path: Path) -> Iterable[dict[str, Any]]:
     """Read JSONL file and yield dicts.
 
@@ -172,10 +183,7 @@ def read_jsonl(path: Path) -> Iterable[dict[str, Any]]:
         raise
 
     line_num = 0
-    for line_num, line in enumerate(content.splitlines(), start=1):
-        if not line.strip():
-            continue
-
+    for line_num, line in jsonl_lines(content):
         try:
             obj = json.loads(line)
         except json.JSONDecodeError as e:

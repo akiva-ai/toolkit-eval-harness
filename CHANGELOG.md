@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `cases.jsonl` is reported with its line number.
 - The `regex` scorer fails a case that has neither a `pattern` option nor an `expected` pattern.
   It matched the empty pattern, so every such case passed.
+- Predictions and cases are split at newlines only. A model output holding U+2028 or U+0085
+  stopped `run` with "Unterminated string". A UTF-8 byte order mark, which Windows tools write,
+  is accepted in every input file.
 
 ## [1.0.0] - 2026-09-26
 
